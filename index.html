@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>蕭翔允 (Stan) - 16-bit RPG 互動式履歷</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: DotGothic16 (像素中文字型) & Press Start 2P -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --wood-dark: #2c1810;
+            --wood-mid: #4a2818;
+            --wood-light: #7c4a2d;
+            --gold: #f59e0b;
+            --parchment: #fbf3df;
+            --parchment-dark: #e8d8b5;
+            --ink: #2b1810;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a0f0a;
+            background-image: radial-gradient(circle at 50% 20%, #3a2013 0%, #1a0f0a 80%);
+            font-family: 'Noto Sans TC', 'DotGothic16', sans-serif;
+            color: var(--ink);
+            overflow-x: hidden;
+        }
+        .pixel-font { font-family: 'DotGothic16', 'Noto Sans TC', sans-serif; }
+        .wood-panel {
+            background: linear-gradient(180deg, #56311f 0%, #3b2013 100%);
+            border: 4px solid #241209;
+            box-shadow: inset 0 0 0 2px #8c5a37, 0 8px 24px rgba(0,0,0,0.65);
+        }
+        .parchment-panel {
+            background: linear-gradient(180deg, var(--parchment) 0%, var(--parchment-dark) 100%);
+            border: 3px solid var(--wood-mid);
+            box-shadow: inset 0 0 0 2px #fff8e7, 0 6px 18px rgba(0,0,0,0.4);
+        }
+        .rpg-btn {
+            background: linear-gradient(180deg, #fef3c7 0%, #fde68a 100%);
+            border: 3px solid #452414;
+            color: #2c1810;
+            font-weight: 800;
+            box-shadow: inset 0 2px 0 #ffffff, 0 3px 0 #241209;
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+            cursor: pointer;
+        }
+        .rpg-btn:hover { filter: brightness(1.06); }
+        .rpg-btn:active { transform: translateY(2px); box-shadow: inset 0 2px 0 #ffffff, 0 1px 0 #241209; }
+        .rpg-btn-amber {
+            background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+            color: #fff;
+            text-shadow: 1px 1px 0 #451a03;
+            border-color: #451a03;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        /* 飄字動畫 */
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-48px) scale(1.25); opacity: 0; }
+        }
+        .dmg-float {
+            position: absolute;
+            font-weight: 900;
+            font-size: 1.5rem;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+            animation: floatUp 0.9s ease-out forwards;
+            pointer-events: none;
+            z-index: 60;
+        }
+        @keyframes bounceSlow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+        }
+        .animate-bounce-slow { animation: bounceSlow 2s ease-in-out infinite; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <!-- 主遊戲容器 -->
+    <div class="w-full max-w-5xl wood-panel rounded-2xl p-2 sm:p-4 flex flex-col gap-3 relative">
+
+        <!-- 頂部角色狀態欄 (HUD) -->
+        <header class="bg-[#2c1810]/90 border-2 border-[#8c5a37] rounded-xl p-2.5 sm:p-3 text-amber-50 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <!-- 左側：頭像與資訊 -->
+                <div class="flex items-center gap-3">
+                    <div id="avatarBox" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border-2 border-amber-400 bg-[#fbf3df] overflow-hidden flex items-center justify-center shrink-0 shadow-lg relative">
+                        <canvas id="avatarCanvas" width="64" height="64" class="w-full h-full object-cover"></canvas>
+                    </div>
+                    <div class="leading-tight">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="text-lg sm:text-xl font-black text-amber-300 tracking-wide pixel-font">蕭翔允 (Stan)</h1>
+                            <span id="jobBadge" class="text-xs px-2 py-0.5 rounded-full bg-emerald-700 border border-emerald-400 text-emerald-50 font-bold">行銷業務遊俠</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-amber-600 border border-amber-300 text-white font-black">LV.40</span>
+                        </div>
+                        <div class="text-[11px] sm:text-xs text-amber-100/90 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                            <span>⚔️ 業務開拓 <b>99</b></span>
+                            <span>🔄 跨界適應 <b>95</b></span>
+                            <span>📊 數位行銷 <b>92</b></span>
+                            <span class="text-amber-300">🐱 小花貓咻咻跟隨中</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：功能按鈕 -->
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <label class="rpg-btn rounded-lg px-2.5 py-1.5 text-xs flex items-center gap-1 cursor-pointer" title="匯入您的 AI 角色設定圖，自動去背裁切">
+                        🖼️ 匯入設定圖
+                        <input id="sheetUpload" type="file" accept="image/*" class="hidden">
+                    </label>
+                    <button id="bgmBtn" class="rpg-btn rounded-lg px-2.5 py-1.5 text-xs flex items-center gap-1">🔇 BGM</button>
+                    <button id="sfxBtn" class="rpg-btn rounded-lg px-2.5 py-1.5 text-xs flex items-center gap-1">🔊 音效</button>
+                </div>
+            </div>
+
+            <!-- 進度條列 -->
+            <div class="grid grid-cols-3 gap-2 text-[11px] sm:text-xs">
+                <div>
+                    <div class="flex justify-between text-amber-200 mb-0.5"><span>契合度</span><span id="affinityText">0%</span></div>
+                    <div class="w-full h-2 bg-black/50 rounded-full overflow-hidden border border-[#7c4a2d]">
+                        <div id="affinityBar" class="h-full bg-gradient-to-r from-pink-500 to-rose-400 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-amber-200 mb-0.5"><span>據點探索</span><span id="visitedText">0/6</span></div>
+                    <div class="w-full h-2 bg-black/50 rounded-full overflow-hidden border border-[#7c4a2d]">
+                        <div id="visitedBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-amber-200 mb-0.5"><span>任務進度</span><span id="questText">0/5</span></div>
+                    <div class="w-full h-2 bg-black/50 rounded-full overflow-hidden border border-[#7c4a2d]">
+                        <div id="questBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 中央地圖視窗 -->
+        <main class="relative w-full h-[54vh] min-h-[340px] max-h-[520px] rounded-xl overflow-hidden border-4 border-[#241209] bg-[#1e4620] shadow-inner">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- 頂部互動提示條 -->
+            <div id="hintBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 parchment-panel rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-bold text-[#2c1810] flex items-center gap-2 z-20 animate-bounce-slow whitespace-nowrap">
+                <span id="hintText">調查據點</span>
+                <span class="hidden sm:inline text-[11px] text-amber-800">(空白鍵 / 點擊)</span>
+            </div>
+
+            <!-- 右上角可收合任務捲軸 -->
+            <aside class="absolute top-3 right-3 w-48 sm:w-56 parchment-panel rounded-xl p-2.5 text-xs z-20 shadow-lg">
+                <button id="questToggle" class="w-full flex items-center justify-between font-black text-[#452414] mb-1">
+                    <span>📜 任務捲軸</span>
+                    <span id="questArrow">▲</span>
+                </button>
+                <ul id="questList" class="space-y-1 text-[11px] sm:text-xs text-[#3b2013] border-t border-[#c4aa7a] pt-1.5">
+                    <li id="q-explore">☐ 探索職涯據點 (0/6)</li>
+                    <li id="q-job">☐ 在轉職神殿體驗換裝</li>
+                    <li id="q-npc">☐ 與分身完成面試對話</li>
+                    <li id="q-eagle">☐ 找到樹林後的隱藏老鷹</li>
+                    <li id="q-boss">☐ 擊敗「砍價大魔王」</li>
+                </ul>
+            </aside>
+
+            <!-- 手機虛擬方向鍵 -->
+            <div class="absolute bottom-3 left-3 grid grid-cols-3 gap-1 w-28 h-28 z-20 sm:hidden opacity-90">
+                <div></div>
+                <button class="dpad-btn rpg-btn rounded-lg flex items-center justify-center text-sm" data-dir="up">▲</button>
+                <div></div>
+                <button class="dpad-btn rpg-btn rounded-lg flex items-center justify-center text-sm" data-dir="left">◀</button>
+                <button id="mobileActionBtn" class="rpg-btn rpg-btn-amber rounded-lg flex items-center justify-center text-xs">確定</button>
+                <button class="dpad-btn rpg-btn rounded-lg flex items-center justify-center text-sm" data-dir="right">▶</button>
+                <div></div>
+                <button class="dpad-btn rpg-btn rounded-lg flex items-center justify-center text-sm" data-dir="down">▼</button>
+                <div></div>
+            </div>
+
+            <!-- 慶祝彩帶 Canvas -->
+            <canvas id="confettiCanvas" class="pointer-events-none absolute inset-0 z-40 hidden"></canvas>
+        </main>
+
+        <!-- 底部快捷操作列 -->
+        <footer class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <button id="btnShrine" class="rpg-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm flex items-center justify-center gap-1.5">🧪 轉職換裝</button>
+            <button id="btnBoss" class="rpg-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm flex items-center justify-center gap-1.5">👹 挑戰大魔王</button>
+            <button id="btnNpc" class="rpg-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm flex items-center justify-center gap-1.5">💬 面試官對話</button>
+            <button id="btnSkills" class="rpg-btn rounded-xl py-2.5 px-2 text-xs sm:text-sm flex items-center justify-center gap-1.5">💎 技能與證照</button>
+            <button id="btnContact" class="rpg-btn rpg-btn-amber rounded-xl py-2.5 px-2 text-xs sm:text-sm col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5">📩 聯絡招募</button>
+        </footer>
+    </div>
+
+    <!-- 通用 RPG 對話框 / 視窗 Modal -->
+    <div id="modalOverlay" class="hidden fixed inset-0 bg-black/70 backdrop-blur-[2px] z-50 flex items-center justify-center p-3 sm:p-4">
+        <div class="w-full max-w-xl parchment-panel rounded-2xl p-4 sm:p-5 relative max-h-[88vh] overflow-y-auto">
+            <div class="flex items-start justify-between gap-2 border-b-2 border-[#c4aa7a] pb-2.5 mb-3">
+                <div>
+                    <span id="modalTag" class="inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-[#4a2818] text-amber-200 mb-1">據點情報</span>
+                    <h2 id="modalTitle" class="text-lg sm:text-xl font-black text-[#2c1810] pixel-font">標題</h2>
+                </div>
+                <button id="modalClose" class="rpg-btn rounded-lg w-8 h-8 flex items-center justify-center text-sm shrink-0">✕</button>
+            </div>
+            <div id="modalBody" class="text-sm leading-relaxed text-[#2b1810] space-y-3"></div>
+            <div id="modalActions" class="mt-4 pt-3 border-t border-[#d8c498] flex flex-wrap justify-end gap-2"></div>
+        </div>
+    </div>
+
+    <!-- 回合制 Boss 戰鬥 Modal -->
+    <div id="battleOverlay" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3">
+        <div class="w-full max-w-lg wood-panel rounded-2xl p-4 text-amber-50 relative overflow-hidden">
+            <div class="flex items-center justify-between border-b border-[#8c5a37] pb-2 mb-3">
+                <h2 class="text-lg font-black text-amber-300 pixel-font">⚔️ 突發戰鬥：砍價大魔王</h2>
+                <button id="battleFlee" class="text-xs px-2.5 py-1 rounded bg-[#3b2013] border border-[#8c5a37] hover:bg-[#56311f]">撤退</button>
+            </div>
+
+            <!-- 戰場 -->
+            <div id="battleStage" class="relative h-44 rounded-xl bg-gradient-to-b from-[#2f5d34] to-[#1e3a20] border-2 border-[#241209] flex items-center justify-around px-4 mb-3 overflow-hidden">
+                <!-- 主角 -->
+                <div class="flex flex-col items-center">
+                    <div id="battlePlayerSprite" class="w-16 h-16 flex items-center justify-center text-5xl">🧑‍💼</div>
+                    <div class="w-24 bg-black/60 h-2.5 rounded-full overflow-hidden border border-amber-200 mt-1">
+                        <div id="playerHpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 100%"></div>
+                    </div>
+                    <span id="playerHpText" class="text-[11px] font-bold mt-0.5">HP 100/100</span>
+                </div>
+                <div class="text-2xl font-black text-amber-300 animate-pulse">VS</div>
+                <!-- Boss -->
+                <div class="flex flex-col items-center">
+                    <div id="battleBossSprite" class="w-20 h-20 flex items-center justify-center text-6xl animate-bounce-slow">👹</div>
+                    <div class="w-28 bg-black/60 h-2.5 rounded-full overflow-hidden border border-red-300 mt-1">
+                        <div id="bossHpBar" class="h-full bg-red-500 transition-all duration-300" style="width: 100%"></div>
+                    </div>
+                    <span id="bossHpText" class="text-[11px] font-bold mt-0.5">HP 120/120</span>
+                </div>
+            </div>
+
+            <!-- 戰鬥訊息 -->
+            <div id="battleLog" class="bg-black/50 border border-[#7c4a2d] rounded-lg p-2.5 text-xs sm:text-sm min-h-[54px] mb-3 text-amber-100">
+                野生的「砍價大魔王」出現了！請選擇您的職場絕招：
+            </div>
+
+            <!-- 技能選單 -->
+            <div class="grid grid-cols-2 gap-2">
+                <button class="rpg-btn rounded-xl py-2 px-2 text-xs sm:text-sm text-left" onclick="useSkill('cold')">
+                    <div class="font-black">📞 陌生開發</div>
+                    <div class="text-[10px] text-amber-900">破防攻擊 / 高傷害</div>
+                </button>
+                <button class="rpg-btn rounded-xl py-2 px-2 text-xs sm:text-sm text-left" onclick="useSkill('coord')">
+                    <div class="font-black">🤝 三方協調</div>
+                    <div class="text-[10px] text-amber-900">化解衝突 / 回復HP</div>
+                </button>
+                <button class="rpg-btn rounded-xl py-2 px-2 text-xs sm:text-sm text-left" onclick="useSkill('ga4')">
+                    <div class="font-black">📊 GA4 數據分析</div>
+                    <div class="text-[10px] text-amber-900">看穿弱點 / 必定暴擊</div>
+                </button>
+                <button class="rpg-btn rounded-xl py-2 px-2 text-xs sm:text-sm text-left" onclick="useSkill('law')">
+                    <div class="font-black">🛡️ 不動產法規盾</div>
+                    <div class="text-[10px] text-amber-900">強化防禦 / 反彈傷害</div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+           1. Web Audio 8-bit 音效與 BGM 系統
+           ===================================================================== */
+        const SoundFX = {
+            ctx: null,
+            sfxOn: true,
+            bgmOn: false,
+            bgmTimer: null,
+            step: 0,
+            ensureCtx() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            tone(freq, dur = 0.08, type = 'square', vol = 0.06) {
+                if (!this.sfxOn) return;
+                this.ensureCtx();
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + dur);
+            },
+            click() { this.tone(587.33, 0.06, 'square', 0.05); },
+            hit() { this.tone(180, 0.12, 'sawtooth', 0.08); },
+            heal() {
+                this.tone(523.25, 0.08, 'triangle', 0.07);
+                setTimeout(() => this.tone(659.25, 0.12, 'triangle', 0.07), 80);
+            },
+            win() {
+                [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+                    setTimeout(() => this.tone(n, 0.14, 'square', 0.06), i * 110);
+                });
+            },
+            toggleBGM() {
+                this.bgmOn = !this.bgmOn;
+                const btn = document.getElementById('bgmBtn');
+                if (this.bgmOn) {
+                    this.ensureCtx();
+                    btn.textContent = '🎵 BGM ON';
+                    const melody = [392, 523, 659, 523, 440, 523, 587, 493, 392, 523, 659, 784, 659, 587, 523, 0];
+                    this.bgmTimer = setInterval(() => {
+                        if (!this.bgmOn || !this.ctx) return;
+                        const note = melody[this.step % melody.length];
+                        this.step++;
+                        if (note > 0) this.tone(note, 0.14, 'triangle', 0.025);
+                    }, 240);
+                } else {
+                    btn.textContent = '🔇 BGM';
+                    if (this.bgmTimer) clearInterval(this.bgmTimer);
+                    this.bgmTimer = null;
+                }
+            },
+            toggleSFX() {
+                this.sfxOn = !this.sfxOn;
+                document.getElementById('sfxBtn').textContent = this.sfxOn ? '🔊 音效' : '🔇 靜音';
+            }
+        };
+
+        /* =====================================================================
+           2. 角色設定圖匯入與自動去背裁切 (Chroma Key)
+           ===================================================================== */
+        let sheetImg = null;
+        const processedSprites = {
+            portrait: null,
+            ranger: null,
+            mage: null,
+            knight: null,
+            broker: null,
+            cat: null
+        };
+
+        // 針對 16:9 角色像素設定圖的比例裁切座標
+        const SHEET_CROPS = {
+            portrait: { x: 0.055, y: 0.175, w: 0.275, h: 0.56 },
+            ranger:   { x: 0.370, y: 0.695, w: 0.095, h: 0.170 },
+            mage:     { x: 0.480, y: 0.695, w: 0.115, h: 0.170 },
+            knight:   { x: 0.605, y: 0.695, w: 0.105, h: 0.170 },
+            broker:   { x: 0.720, y: 0.695, w: 0.095, h: 0.170 },
+            cat:      { x: 0.865, y: 0.765, w: 0.085, h: 0.125 }
+        };
+
+        function cropAndRemoveBg(img, crop, removeBg = true) {
+            const c = document.createElement('canvas');
+            const sx = Math.floor(img.width * crop.x);
+            const sy = Math.floor(img.height * crop.y);
+            const sw = Math.floor(img.width * crop.w);
+            const sh = Math.floor(img.height * crop.h);
+            c.width = sw;
+            c.height = sh;
+            const cx = c.getContext('2d');
+            cx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+            if (removeBg) {
+                const imgData = cx.getImageData(0, 0, sw, sh);
+                const d = imgData.data;
+                // 取左上角當作背景參考色 (羊皮紙米黃色)
+                const bgR = d[0], bgG = d[1], bgB = d[2];
+                const visited = new Uint8Array(sw * sh);
+                const stack = [];
+
+                function isBg(r, g, b) {
+                    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+                    const isLightParchment = (r > 210 && g > 195 && b > 165 && Math.abs(r - g) < 32);
+                    return dist < 44 || isLightParchment;
+                }
+
+                // 只從圖片四邊開始往內做洪水填充 (Flood Fill)，保護角色與小貓內部的白毛不被挖空
+                for (let x = 0; x < sw; x++) {
+                    stack.push([x, 0]);
+                    stack.push([x, sh - 1]);
+                }
+                for (let y = 0; y < sh; y++) {
+                    stack.push([0, y]);
+                    stack.push([sw - 1, y]);
+                }
+
+                while (stack.length > 0) {
+                    const [x, y] = stack.pop();
+                    if (x < 0 || x >= sw || y < 0 || y >= sh) continue;
+                    const idx = y * sw + x;
+                    if (visited[idx]) continue;
+                    visited[idx] = 1;
+
+                    const p = idx * 4;
+                    if (isBg(d[p], d[p + 1], d[p + 2])) {
+                        d[p + 3] = 0; // 設為透明
+                        stack.push([x + 1, y]);
+                        stack.push([x - 1, y]);
+                        stack.push([x, y + 1]);
+                        stack.push([x, y - 1]);
+                    }
+                }
+                cx.putImageData(imgData, 0, 0);
+            }
+            return c;
+        }
+
+        function refreshAvatarUI() {
+            const ac = document.getElementById('avatarCanvas');
+            const actx = ac.getContext('2d');
+            actx.clearRect(0, 0, ac.width, ac.height);
+            if (processedSprites.portrait) {
+                actx.drawImage(processedSprites.portrait, 0, 0, ac.width, ac.height);
+            } else {
+                // 預設清爽 Q 版 SVG 替代像素圖 (無鬍子、微笑、老鷹徽章)
+                actx.fillStyle = '#fbf3df';
+                actx.fillRect(0, 0, 64, 64);
+                // 頭髮
+                actx.fillStyle = '#4a3121';
+                actx.fillRect(16, 8, 32, 16);
+                actx.fillRect(14, 14, 36, 12);
+                // 臉 (無鬍子清爽膚色)
+                actx.fillStyle = '#f5cfa6';
+                actx.fillRect(18, 20, 28, 20);
+                // 眼睛
+                actx.fillStyle = '#24140d';
+                actx.fillRect(23, 27, 4, 5);
+                actx.fillRect(37, 27, 4, 5);
+                // 微笑
+                actx.fillStyle = '#ffffff';
+                actx.fillRect(27, 35, 10, 2);
+                // 遊俠青綠色衣服 & 皮革肩甲
+                actx.fillStyle = '#1f5f63';
+                actx.fillRect(14, 40, 36, 24);
+                actx.fillStyle = '#7c4a2d';
+                actx.fillRect(10, 40, 10, 16);
+                actx.fillRect(44, 40, 10, 16);
+                // 老鷹徽章
+                actx.fillStyle = '#f59e0b';
+                actx.fillRect(36, 46, 8, 8);
+            }
+        }
+
+        document.getElementById('sheetUpload').addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    sheetImg = img;
+                    processedSprites.portrait = cropAndRemoveBg(img, SHEET_CROPS.portrait, false);
+                    processedSprites.ranger = cropAndRemoveBg(img, SHEET_CROPS.ranger, true);
+                    processedSprites.mage = cropAndRemoveBg(img, SHEET_CROPS.mage, true);
+                    processedSprites.knight = cropAndRemoveBg(img, SHEET_CROPS.knight, true);
+                    processedSprites.broker = cropAndRemoveBg(img, SHEET_CROPS.broker, true);
+                    processedSprites.cat = cropAndRemoveBg(img, SHEET_CROPS.cat, true);
+                    refreshAvatarUI();
+                    SoundFX.win();
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function applyCharacterSheet(img) {
+            try {
+                sheetImg = img;
+                processedSprites.portrait = cropAndRemoveBg(img, SHEET_CROPS.portrait, false);
+                processedSprites.ranger = cropAndRemoveBg(img, SHEET_CROPS.ranger, true);
+                processedSprites.mage = cropAndRemoveBg(img, SHEET_CROPS.mage, true);
+                processedSprites.knight = cropAndRemoveBg(img, SHEET_CROPS.knight, true);
+                processedSprites.broker = cropAndRemoveBg(img, SHEET_CROPS.broker, true);
+                processedSprites.cat = cropAndRemoveBg(img, SHEET_CROPS.cat, true);
+                refreshAvatarUI();
+            } catch (err) {
+                console.warn('無法自動處理設定圖 (若於本機直接雙擊開啟可能受 CORS 限制，架設於 GitHub Pages 後即可正常顯示):', err);
+            }
+        }
+
+        function autoLoadCharacterSheet() {
+            const img = new Image();
+            img.onload = () => applyCharacterSheet(img);
+            img.onerror = () => console.info('未找到同資料夾的 character.jpeg，將使用預設角色外觀。');
+            img.src = 'character.jpeg';
+        }
+
+        /* =====================================================================
+           3. 履歷資料與職業系統
+           ===================================================================== */
+        const JOBS = {
+            ranger: {
+                id: 'ranger', name: '行銷業務遊俠', color: '#1f5f63', badgeClass: 'bg-emerald-700 border-emerald-400',
+                icon: '🗺️', desc: '擅長陌生開發、通路開拓、廣告 AE 提案與跨部門三方協調。',
+                highlights: ['聯聖企管：課程規劃師與潛在客戶開發', '聯盟網 Affiliates.One：網路廣告 AE 業務', '謝謝你好朋友：專案企劃、EDM 與社群經營']
+            },
+            mage: {
+                id: 'mage', name: '數據行銷法師', color: '#1e40af', badgeClass: 'bg-blue-700 border-blue-400',
+                icon: '🔮', desc: '擁有 Google Ads 與 GA4 認證，擅長用數據追蹤流量成效並優化轉換。',
+                highlights: ['Google Ads 多媒體廣告認證', 'Google Ads 搜尋廣告認證', 'Google Analytics (GA4) 個人認證']
+            },
+            knight: {
+                id: 'knight', name: '現場營運騎士', color: '#475569', badgeClass: 'bg-slate-600 border-slate-300',
+                icon: '🛡️', desc: '豐富的門市管理、現場帶位、客情維護與售後故障排除經驗。',
+                highlights: ['瑪利多企業社：門市營運管理與會員名單建置', '超品企業 / 統一超商：銷售與商圈經營', '言瑞開發科技：售後技術檢修與 SOP 規劃']
+            },
+            broker: {
+                id: 'broker', name: '不動產經紀使者', color: '#a16207', badgeClass: 'bg-amber-700 border-amber-400',
+                icon: '📜', desc: '持有合格「不動產經紀營業員」證照，熟悉房產交易溝通與開發。',
+                highlights: ['中華民國不動產經紀營業員證照', '普通重型機車 / 小型車駕照 (行動力滿點)', '宜蘭縣員山鄉出身，具高度地域親和力']
+            }
+        };
+
+        const LOCATIONS = [
+            { id: 'home', x: 0.14, y: 0.68, label: '起始村莊', icon: '🏠', category: 'resume',
+              tag: '基本檔案 & 學歷', title: '蕭翔允 (Stan)｜起始村莊',
+              body: `<p><b>居住地：</b>宜蘭縣員山鄉（希望工作地：台北市，接受遠端）</p>
+                     <p><b>總年資：</b>11~12 年工作經歷｜40 歲｜役畢</p>
+                     <p><b>學歷：</b>國立臺中科技大學 國際企業與貿易系 大學畢業</p>
+                     <p class="p-2.5 bg-amber-100/80 rounded-lg border border-amber-300"><b>個人簡介：</b>業務與技術職出身，具備高度適應力與行動力，目前也積極自學資訊技能邁向次世代！</p>` },
+            { id: 'ad', x: 0.28, y: 0.44, label: '餐飲百貨試煉場', icon: '🍜', category: 'resume',
+              tag: '2018 - 2024 現場經歷', title: '餐飲百貨與門市營運',
+              body: `<ul class="list-disc pl-5 space-y-1.5">
+                        <li><b>一流二事 素椒麵 (2024/4~10)：</b>台北市中正區餐廚助手。</li>
+                        <li><b>瑪利多企業社 (2024/1~4)：</b>門市管理、企劃活動、會員名單建置。</li>
+                        <li><b>超品企業 (2019/6~2021/6)：</b>糕餅銷售、帶位、手工課程教學與報表撰寫。</li>
+                        <li><b>統一超商 (2018/6~2019/6)：</b>商圈經營、盤點、客情維護。</li>
+                     </ul>` },
+            { id: 'tower', x: 0.50, y: 0.50, label: '專案與聯盟塔', icon: '💻', category: 'resume',
+              tag: '數位行銷與廣告 AE', title: '專案企劃與廣告業務實績',
+              body: `<ul class="list-disc pl-5 space-y-1.5">
+                        <li><b>現職廣告 AE (2024/10~仍在職)：</b>數位內容產業，負責廣告業務開發與客戶服務。</li>
+                        <li><b>謝謝你好朋友 (2021/6~2024/1)：</b>專案企劃、提案簡報、電訪/EDM 開發、社群經營與數據追蹤。</li>
+                        <li><b>Affiliates.One 聯盟網 (2015/4~2017/8)：</b>廣告 AE 業務、媒體規劃、合約與帳款回收。</li>
+                     </ul>` },
+            { id: 'skills', x: 0.52, y: 0.22, label: '技能證照寶庫', icon: '💎', category: 'resume',
+              tag: '證照與語言', title: '專業認證寶庫',
+              body: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div class="p-2 rounded bg-white/70 border border-amber-300"><b>📜 不動產經紀營業員</b></div>
+                        <div class="p-2 rounded bg-white/70 border border-amber-300"><b>📊 Google GA4 個人認證</b></div>
+                        <div class="p-2 rounded bg-white/70 border border-amber-300"><b>🎯 Google Ads 搜尋廣告</b></div>
+                        <div class="p-2 rounded bg-white/70 border border-amber-300"><b>🖼️ Google Ads 多媒體廣告</b></div>
+                        <div class="p-2 rounded bg-white/70 border border-amber-300"><b>🌐 TOEIC 多益 550</b></div>
+                        <div class="p-2 rounded bg-white/70 border border-amber-300"><b>🗣️ 中/台/英/日 (中等)</b></div>
+                     </div>` },
+            { id: 'cave', x: 0.80, y: 0.66, label: '修煉洞窟', icon: '🛡️', category: 'resume',
+              tag: '早期基礎 2012 - 2014', title: '技術與 B2B 業務修煉',
+              body: `<ul class="list-disc pl-5 space-y-1.5">
+                        <li><b>聯聖企管顧問 (2013/6~2014/10)：</b>課程規劃師、經銷拜訪、報價與客訴處理。</li>
+                        <li><b>言瑞開發科技 (2012/6~2013/6)：</b>業務工程師、外勤安裝檢修與建立售後 SOP。</li>
+                     </ul>` },
+            { id: 'shrine', x: 0.34, y: 0.72, label: '轉職神殿', icon: '🧪', category: 'shrine',
+              tag: '跨界轉職', title: '選擇您想查看的職業形態' },
+            { id: 'npc', x: 0.45, y: 0.66, label: '面試官分身', icon: '💬', category: 'npc',
+              tag: '互動對話', title: '勇者（面試官），貴公會缺哪種夥伴？' },
+            { id: 'eagle', x: 0.14, y: 0.25, label: '隱藏老鷹', icon: '🦅', category: 'eagle',
+              tag: '隱藏彩蛋', title: '樹林後的插畫老鷹彩蛋！',
+              body: `<p>恭喜您找到隱藏在樹林後的<b>老鷹彩蛋</b>！這呼應了履歷附件中的老鷹插畫作品，代表蕭翔允擁有<b>銳利的市場洞察力</b>與<b>廣泛的學習熱忱</b>。</p>` },
+            { id: 'boss', x: 0.74, y: 0.32, label: '砍價大魔王', icon: '👹', category: 'boss',
+              tag: '回合制戰鬥', title: '砍價大魔王' }
+        ];
+
+        /* =====================================================================
+           4. 遊戲狀態與進度追蹤
+           ===================================================================== */
+        const state = {
+            job: 'ranger',
+            x: 0.22,
+            y: 0.66,
+            targetX: null,
+            targetY: null,
+            facing: 1,
+            catX: 0.18,
+            catY: 0.66,
+            visited: new Set(),
+            quests: { explore: false, job: false, npc: false, eagle: false, boss: false },
+            affinity: 0,
+            nearLoc: null,
+            keys: {},
+            celebrated: false
+        };
+
+        function updateQuestUI() {
+            const resumeIds = LOCATIONS.filter(l => l.category === 'resume').map(l => l.id);
+            const vCount = resumeIds.filter(id => state.visited.has(id)).length;
+            if (vCount >= 5) state.quests.explore = true;
+
+            document.getElementById('visitedText').textContent = `${vCount}/${resumeIds.length}`;
+            document.getElementById('visitedBar').style.width = `${(vCount / resumeIds.length) * 100}%`;
+
+            document.getElementById('affinityText').textContent = `${Math.min(100, state.affinity)}%`;
+            document.getElementById('affinityBar').style.width = `${Math.min(100, state.affinity)}%`;
+
+            const qDone = Object.values(state.quests).filter(Boolean).length;
+            document.getElementById('questText').textContent = `${qDone}/5`;
+            document.getElementById('questBar').style.width = `${(qDone / 5) * 100}%`;
+
+            document.getElementById('q-explore').textContent = `${state.quests.explore ? '☑' : '☐'} 探索職涯據點 (${vCount}/6)`;
+            document.getElementById('q-job').textContent = `${state.quests.job ? '☑' : '☐'} 在轉職神殿體驗換裝`;
+            document.getElementById('q-npc').textContent = `${state.quests.npc ? '☑' : '☐'} 與分身完成面試對話`;
+            document.getElementById('q-eagle').textContent = `${state.quests.eagle ? '☑' : '☐'} 找到樹林後的隱藏老鷹`;
+            document.getElementById('q-boss').textContent = `${state.quests.boss ? '☑' : '☐'} 擊敗「砍價大魔王」`;
+
+            if (qDone === 5 && !state.celebrated) {
+                state.celebrated = true;
+                launchConfetti();
+            }
+        }
+
+        /* =====================================================================
+           5. Canvas 地圖繪製與移動邏輯
+           ===================================================================== */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let cw = 800, ch = 420;
+
+        function resizeCanvas() {
+            const parent = canvas.parentElement;
+            if (!parent) return;
+            cw = canvas.width = Math.max(320, parent.clientWidth);
+            ch = canvas.height = Math.max(260, parent.clientHeight);
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function update() {
+            const speed = 0.0055;
+            let dx = 0, dy = 0;
+            if (state.keys['ArrowLeft'] || state.keys['a'] || state.keys['A'] || state.keys['left']) dx -= 1;
+            if (state.keys['ArrowRight'] || state.keys['d'] || state.keys['D'] || state.keys['right']) dx += 1;
+            if (state.keys['ArrowUp'] || state.keys['w'] || state.keys['W'] || state.keys['up']) dy -= 1;
+            if (state.keys['ArrowDown'] || state.keys['s'] || state.keys['S'] || state.keys['down']) dy += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                state.targetX = null; state.targetY = null;
+                const len = Math.hypot(dx, dy);
+                state.x = Math.max(0.05, Math.min(0.95, state.x + (dx / len) * speed));
+                state.y = Math.max(0.09, Math.min(0.92, state.y + (dy / len) * speed));
+                if (dx !== 0) state.facing = dx > 0 ? 1 : -1;
+            } else if (state.targetX !== null && state.targetY !== null) {
+                const tx = state.targetX - state.x;
+                const ty = state.targetY - state.y;
+                const dist = Math.hypot(tx, ty);
+                if (dist > 0.015) {
+                    state.x += (tx / dist) * speed;
+                    state.y += (ty / dist) * speed;
+                    if (Math.abs(tx) > 0.005) state.facing = tx > 0 ? 1 : -1;
+                } else {
+                    state.targetX = null; state.targetY = null;
+                    if (state.nearLoc) interactWith(state.nearLoc);
+                }
+            }
+
+            // 小花貓跟隨
+            state.catX += (state.x - state.facing * 0.045 - state.catX) * 0.1;
+            state.catY += (state.y + 0.01 - state.catY) * 0.1;
+
+            // 偵測靠近的據點
+            let closest = null, minD = 0.085;
+            for (const loc of LOCATIONS) {
+                const d = Math.hypot(loc.x - state.x, loc.y - state.y);
+                if (d < minD) { minD = d; closest = loc; }
+            }
+            state.nearLoc = closest;
+            const hint = document.getElementById('hintBanner');
+            if (closest) {
+                hint.classList.remove('hidden');
+                document.getElementById('hintText').textContent = `調查「${closest.label}」`;
+            } else {
+                hint.classList.add('hidden');
+            }
+        }
+
+        function drawMap(time = 0) {
+            // 草地棋盤背景
+            const tile = 32;
+            for (let y = 0; y < ch; y += tile) {
+                for (let x = 0; x < cw; x += tile) {
+                    ctx.fillStyle = ((x / tile + y / tile) % 2 === 0) ? '#2f6e38' : '#285e30';
+                    ctx.fillRect(x, y, tile, tile);
+                }
+            }
+
+            // 河流與小木橋
+            ctx.fillStyle = '#2563eb';
+            ctx.fillRect(cw * 0.63, 0, cw * 0.06, ch);
+            ctx.fillStyle = '#60a5fa';
+            ctx.fillRect(cw * 0.636, 0, cw * 0.012, ch);
+            ctx.fillStyle = '#7c4a2d';
+            ctx.fillRect(cw * 0.62, ch * 0.44, cw * 0.08, ch * 0.12);
+            ctx.fillStyle = '#a16207';
+            for (let bx = 0; bx < cw * 0.08; bx += 8) {
+                ctx.fillRect(cw * 0.62 + bx, ch * 0.445, 5, ch * 0.11);
+            }
+
+            // 道路
+            ctx.strokeStyle = '#e5cf9d';
+            ctx.lineWidth = Math.max(12, cw * 0.018);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(cw * 0.14, ch * 0.68);
+            ctx.lineTo(cw * 0.34, ch * 0.72);
+            ctx.lineTo(cw * 0.50, ch * 0.50);
+            ctx.lineTo(cw * 0.28, ch * 0.44);
+            ctx.moveTo(cw * 0.50, ch * 0.50);
+            ctx.lineTo(cw * 0.52, ch * 0.22);
+            ctx.moveTo(cw * 0.50, ch * 0.50);
+            ctx.lineTo(cw * 0.74, ch * 0.32);
+            ctx.moveTo(cw * 0.68, ch * 0.50);
+            ctx.lineTo(cw * 0.80, ch * 0.66);
+            ctx.stroke();
+
+            // 裝飾樹木
+            const trees = [[0.06,0.18],[0.11,0.15],[0.20,0.22],[0.07,0.34],[0.22,0.82],[0.88,0.22],[0.91,0.52],[0.88,0.80]];
+            trees.forEach(([tx, ty]) => {
+                const px = cw * tx, py = ch * ty;
+                ctx.fillStyle = '#143318';
+                ctx.beginPath(); ctx.arc(px, py + 10, 14, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#1f5426';
+                ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#2d7a36';
+                ctx.beginPath(); ctx.arc(px - 4, py - 4, 8, 0, Math.PI * 2); ctx.fill();
+            });
+
+            // 據點圖示
+            LOCATIONS.forEach(loc => {
+                const x = cw * loc.x;
+                const y = ch * loc.y;
+                const isVisited = state.visited.has(loc.id);
+                const bounce = (state.nearLoc && state.nearLoc.id === loc.id) ? Math.sin(time / 140) * 4 : 0;
+
+                ctx.fillStyle = 'rgba(0,0,0,0.25)';
+                ctx.beginPath(); ctx.ellipse(x, y + 18, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+
+                ctx.fillStyle = '#fbf3df';
+                ctx.strokeStyle = loc.category === 'boss' ? '#b91c1c' : loc.category === 'shrine' ? '#7e22ce' : isVisited ? '#047857' : '#452414';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.roundRect(x - 21, y - 21 + bounce, 42, 38, 7);
+                } else {
+                    ctx.rect(x - 21, y - 21 + bounce, 42, 38);
+                }
+                ctx.fill(); ctx.stroke();
+
+                ctx.font = `${Math.max(18, cw * 0.028)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(loc.icon, x, y - 2 + bounce);
+
+                // 標籤
+                ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+                const tw = ctx.measureText(loc.label).width + 10;
+                ctx.fillStyle = 'rgba(44,24,16,0.88)';
+                ctx.fillRect(x - tw / 2, y + 20, tw, 17);
+                ctx.fillStyle = '#fde68a';
+                ctx.fillText(loc.label, x, y + 28.5);
+            });
+
+            // 繪製小花貓「咻咻」
+            const catPx = cw * state.catX, catPy = ch * state.catY;
+            if (processedSprites.cat) {
+                ctx.drawImage(processedSprites.cat, catPx - 18, catPy - 18, 36, 32);
+            } else {
+                ctx.font = '18px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('🐱', catPx, catPy);
+            }
+
+            // 繪製主角
+            const px = cw * state.x, py = ch * state.y;
+            const sprite = processedSprites[state.job];
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath(); ctx.ellipse(px, py + 16, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+            if (sprite) {
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.scale(state.facing, 1);
+                ctx.drawImage(sprite, -26, -34, 52, 54);
+                ctx.restore();
+            } else {
+                ctx.fillStyle = JOBS[state.job].color;
+                ctx.fillRect(px - 10, py - 10, 20, 22);
+                ctx.fillStyle = '#f5cfa6';
+                ctx.fillRect(px - 9, py - 24, 18, 16);
+                ctx.fillStyle = '#4a3121';
+                ctx.fillRect(px - 10, py - 28, 20, 8);
+                ctx.fillStyle = '#24140d';
+                ctx.fillRect(px - 5, py - 18, 3, 3);
+                ctx.fillRect(px + 2, py - 18, 3, 3);
+            }
+        }
+
+        function gameLoop(time) {
+            try {
+                update();
+                drawMap(time);
+            } catch (err) {
+                console.error('Game loop error:', err);
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        /* =====================================================================
+           6. 互動視窗與特色系統
+           ===================================================================== */
+        function openModal(tag, title, html, actions = []) {
+            document.getElementById('modalTag').textContent = tag;
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalBody').innerHTML = html;
+            const actEl = document.getElementById('modalActions');
+            actEl.innerHTML = '';
+            actions.forEach(a => {
+                const btn = document.createElement('button');
+                btn.className = `rpg-btn rounded-lg px-3.5 py-2 text-xs sm:text-sm ${a.primary ? 'rpg-btn-amber' : ''}`;
+                btn.textContent = a.label;
+                btn.onclick = () => { SoundFX.click(); a.onClick(); };
+                actEl.appendChild(btn);
+            });
+            document.getElementById('modalOverlay').classList.remove('hidden');
+        }
+        function closeModal() {
+            document.getElementById('modalOverlay').classList.add('hidden');
+        }
+        document.getElementById('modalClose').onclick = () => { SoundFX.click(); closeModal(); };
+
+        function interactWith(loc) {
+            SoundFX.click();
+            if (loc.category === 'resume') {
+                state.visited.add(loc.id);
+                state.affinity = Math.min(100, state.affinity + 12);
+                updateQuestUI();
+                openModal(loc.tag, loc.title, loc.body, [{ label: '繼續冒險', primary: true, onClick: closeModal }]);
+            } else if (loc.category === 'eagle') {
+                state.quests.eagle = true;
+                state.affinity = Math.min(100, state.affinity + 20);
+                SoundFX.win();
+                updateQuestUI();
+                openModal(loc.tag, loc.title, loc.body, [{ label: '收下彩蛋', primary: true, onClick: closeModal }]);
+            } else if (loc.category === 'shrine') {
+                openShrine();
+            } else if (loc.category === 'npc') {
+                openNpcDialog();
+            } else if (loc.category === 'boss') {
+                openBattle();
+            }
+        }
+
+        function openShrine() {
+            const html = `<p class="mb-2">選擇您想切換的職業形態（地圖小人物與稱號會同步變換）：</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${Object.values(JOBS).map(j => `
+                        <button onclick="selectJob('${j.id}')" class="text-left p-2.5 rounded-xl border-2 ${state.job === j.id ? 'border-amber-600 bg-amber-100' : 'border-[#c4aa7a] bg-white/70'} hover:bg-amber-50 transition">
+                            <div class="font-black text-sm">${j.icon} ${j.name}</div>
+                            <div class="text-[11px] text-[#56311f] mt-0.5">${j.desc}</div>
+                        </button>
+                    `).join('')}
+                </div>`;
+            openModal('跨界轉職神殿', '職業切換與亮點', html, [{ label: '完成', primary: true, onClick: closeModal }]);
+        }
+
+        window.selectJob = function(jobId) {
+            state.job = jobId;
+            state.quests.job = true;
+            state.affinity = Math.min(100, state.affinity + 15);
+            const j = JOBS[jobId];
+            const badge = document.getElementById('jobBadge');
+            badge.textContent = j.name;
+            badge.className = `text-xs px-2 py-0.5 rounded-full border text-white font-bold ${j.badgeClass}`;
+            SoundFX.heal();
+            updateQuestUI();
+            openShrine();
+        };
+
+        function openNpcDialog() {
+            const html = `<p class="font-bold">蕭翔允分身：「勇者（面試官）您好！貴公會目前最急需哪一種夥伴？」</p>
+                <div class="space-y-2 mt-2">
+                    <button onclick="npcChoice(0)" class="w-full text-left rpg-btn rounded-lg p-2.5 text-xs sm:text-sm">A. 能扛業績、陌生開發與維護客情的戰將</button>
+                    <button onclick="npcChoice(1)" class="w-full text-left rpg-btn rounded-lg p-2.5 text-xs sm:text-sm">B. 懂行銷、會企劃提案與 GA4 的多面手</button>
+                    <button onclick="npcChoice(2)" class="w-full text-left rpg-btn rounded-lg p-2.5 text-xs sm:text-sm">C. 適應力強、能立刻上手的跨界人才</button>
+                </div>`;
+            openModal('面試官對話樹', '蕭翔允（分身 NPC）', html, []);
+        }
+
+        window.npcChoice = function(idx) {
+            state.quests.npc = true;
+            state.affinity = Math.min(100, state.affinity + 25);
+            SoundFX.win();
+            updateQuestUI();
+            const replies = [
+                '太好了！我在<b>聯聖企管、聯盟網與謝謝你好朋友</b>累積了紮實的陌生開發、報價與合約回收實績，立刻就能上線衝刺業績！',
+                '交給我沒問題！我同時持有 <b>Google Ads 搜尋/多媒體與 GA4 認證</b>，能從前期提案、EDM 開發一路追蹤到流量成效！',
+                '這正是我最大的優勢！業務＋技術職出身，從餐飲百貨門市、房產到數位廣告都能迅速適應，<b>錄取後隨時可上班！</b>'
+            ];
+            openModal('契合度大幅提升！', '分身回應', `<p>${replies[idx]}</p>`, [
+                { label: '立刻聯絡招募', primary: true, onClick: () => { closeModal(); openContact(); } },
+                { label: '回到地圖', onClick: closeModal }
+            ]);
+        };
+
+        function openContact() {
+            const html = `<div class="space-y-2 text-sm">
+                <p><b>姓名：</b>蕭翔允 (Stan)</p>
+                <p><b>手機：</b><a href="tel:0963625375" class="text-blue-700 underline font-bold">0963-625-375</a> (聯絡時間 08:30-17:30)</p>
+                <p><b>Email：</b><a href="mailto:rigxiao1199@gmail.com" class="text-blue-700 underline font-bold">rigxiao1199@gmail.com</a></p>
+                <p><b>希望職稱：</b>行銷業務｜國內業務 (接受遠端)</p>
+                <p><b>希望待遇：</b>月薪 35,000 元以上</p>
+                <p><b>可上班日：</b>錄取後隨時可上班</p>
+            </div>`;
+            openModal('公會招募窗口', '發送面試邀請函', html, [
+                { label: '✉️ 開啟 Email 邀約', primary: true, onClick: () => window.location.href = 'mailto:rigxiao1199@gmail.com?subject=面試邀請 - 行銷業務職務' },
+                { label: '關閉', onClick: closeModal }
+            ]);
+        }
+
+        /* =====================================================================
+           7. 回合制 Boss 戰鬥系統
+           ===================================================================== */
+        let pHp = 100, bHp = 120, pShield = false;
+        function openBattle() {
+            pHp = 100; bHp = 120; pShield = false;
+            updateBattleUI();
+            document.getElementById('battleLog').textContent = '野生的「砍價大魔王」出現了！請選擇您的職場絕招：';
+            document.getElementById('battleOverlay').classList.remove('hidden');
+        }
+        function updateBattleUI() {
+            document.getElementById('playerHpBar').style.width = `${Math.max(0, pHp)}%`;
+            document.getElementById('playerHpText').textContent = `HP ${Math.max(0, pHp)}/100`;
+            document.getElementById('bossHpBar').style.width = `${Math.max(0, (bHp / 120) * 100)}%`;
+            document.getElementById('bossHpText').textContent = `HP ${Math.max(0, bHp)}/120`;
+        }
+        function floatDmg(text, side = 'boss', color = '#fde047') {
+            const stage = document.getElementById('battleStage');
+            const el = document.createElement('div');
+            el.className = 'dmg-float';
+            el.textContent = text;
+            el.style.color = color;
+            el.style.left = side === 'boss' ? '68%' : '20%';
+            el.style.top = '30%';
+            stage.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+        window.useSkill = function(skill) {
+            if (bHp <= 0 || pHp <= 0) return;
+            const log = document.getElementById('battleLog');
+            if (skill === 'cold') {
+                const dmg = 34; bHp -= dmg; SoundFX.hit(); floatDmg(`-${dmg}`, 'boss', '#fb923c');
+                log.textContent = '您使出「陌生開發」直擊要害，造成 34 點破防傷害！';
+            } else if (skill === 'coord') {
+                const heal = 26; pHp = Math.min(100, pHp + heal); bHp -= 12; SoundFX.heal(); floatDmg(`+${heal}`, 'player', '#4ade80');
+                log.textContent = '您使出「三方協調」化解衝突，回復 26 HP 並消磨魔王 12 HP！';
+            } else if (skill === 'ga4') {
+                const dmg = 45; bHp -= dmg; SoundFX.hit(); floatDmg(`暴擊 -${dmg}!`, 'boss', '#fde047');
+                log.textContent = '「GA4 數據分析」看穿弱點，發出會心一擊 45 點傷害！';
+            } else if (skill === 'law') {
+                pShield = true; bHp -= 18; SoundFX.heal(); floatDmg('盾牌啟動', 'player', '#60a5fa');
+                log.textContent = '您展開「不動產法規盾」，防禦力大幅提升並反彈 18 點傷害！';
+            }
+            updateBattleUI();
+
+            if (bHp <= 0) {
+                SoundFX.win();
+                state.quests.boss = true;
+                state.affinity = Math.min(100, state.affinity + 25);
+                updateQuestUI();
+                setTimeout(() => {
+                    document.getElementById('battleOverlay').classList.add('hidden');
+                    openModal('戰鬥勝利！', '掉落戰利品：面試邀請函', '<p>恭喜您擊敗了「砍價大魔王」！蕭翔允展現了超強的業務與行銷整合實力，隨時準備加入您的團隊。</p>', [
+                        { label: '📩 查看聯絡方式', primary: true, onClick: () => { closeModal(); openContact(); } },
+                        { label: '繼續探索', onClick: closeModal }
+                    ]);
+                    launchConfetti();
+                }, 450);
+                return;
+            }
+
+            setTimeout(() => {
+                const bDmg = pShield ? 6 : 16;
+                pShield = false;
+                pHp -= bDmg;
+                floatDmg(`-${bDmg}`, 'player', '#f87171');
+                SoundFX.hit();
+                updateBattleUI();
+            }, 350);
+        };
+        document.getElementById('battleFlee').onclick = () => document.getElementById('battleOverlay').classList.add('hidden');
+
+        /* =====================================================================
+           8. 慶祝彩帶特效
+           ===================================================================== */
+        function launchConfetti() {
+            const c = document.getElementById('confettiCanvas');
+            c.classList.remove('hidden');
+            c.width = c.parentElement.clientWidth;
+            c.height = c.parentElement.clientHeight;
+            const cx = c.getContext('2d');
+            const parts = Array.from({ length: 70 }, () => ({
+                x: Math.random() * c.width, y: -10 - Math.random() * 100,
+                vy: 2 + Math.random() * 3, color: ['#f59e0b','#10b981','#3b82f6','#ec4899','#fde047'][Math.floor(Math.random()*5)]
+            }));
+            let frames = 0;
+            function step() {
+                cx.clearRect(0, 0, c.width, c.height);
+                parts.forEach(p => { p.y += p.vy; cx.fillStyle = p.color; cx.fillRect(p.x, p.y, 7, 7); });
+                frames++;
+                if (frames < 150) requestAnimationFrame(step);
+                else c.classList.add('hidden');
+            }
+            step();
+        }
+
+        /* =====================================================================
+           9. 事件綁定與啟動
+           ===================================================================== */
+        window.addEventListener('keydown', e => {
+            state.keys[e.key] = true;
+            if ((e.key === ' ' || e.key === 'Enter') && state.nearLoc) {
+                e.preventDefault();
+                interactWith(state.nearLoc);
+            }
+        });
+        window.addEventListener('keyup', e => { state.keys[e.key] = false; });
+
+        canvas.addEventListener('click', e => {
+            const rect = canvas.getBoundingClientRect();
+            const nx = (e.clientX - rect.left) / rect.width;
+            const ny = (e.clientY - rect.top) / rect.height;
+            const hit = LOCATIONS.find(l => Math.hypot(l.x - nx, l.y - ny) < 0.06);
+            if (hit) {
+                if (Math.hypot(hit.x - state.x, hit.y - state.y) < 0.09) interactWith(hit);
+                else { state.targetX = hit.x; state.targetY = hit.y; }
+            } else {
+                state.targetX = nx; state.targetY = ny;
+            }
+        });
+
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const d = btn.dataset.dir;
+            btn.addEventListener('touchstart', e => { e.preventDefault(); state.keys[d] = true; });
+            btn.addEventListener('touchend', e => { e.preventDefault(); state.keys[d] = false; });
+            btn.addEventListener('mousedown', () => { state.keys[d] = true; });
+            btn.addEventListener('mouseup', () => { state.keys[d] = false; });
+            btn.addEventListener('mouseleave', () => { state.keys[d] = false; });
+        });
+        document.getElementById('mobileActionBtn').onclick = () => { if (state.nearLoc) interactWith(state.nearLoc); };
+
+        document.getElementById('bgmBtn').onclick = () => SoundFX.toggleBGM();
+        document.getElementById('sfxBtn').onclick = () => SoundFX.toggleSFX();
+        document.getElementById('btnShrine').onclick = openShrine;
+        document.getElementById('btnBoss').onclick = openBattle;
+        document.getElementById('btnNpc').onclick = openNpcDialog;
+        document.getElementById('btnSkills').onclick = () => interactWith(LOCATIONS.find(l => l.id === 'skills'));
+        document.getElementById('btnContact').onclick = openContact;
+
+        document.getElementById('questToggle').onclick = () => {
+            const list = document.getElementById('questList');
+            const arrow = document.getElementById('questArrow');
+            const hidden = list.classList.toggle('hidden');
+            arrow.textContent = hidden ? '▼' : '▲';
+        };
+
+        function startGame() {
+            refreshAvatarUI();
+            autoLoadCharacterSheet();
+            resizeCanvas();
+            updateQuestUI();
+            requestAnimationFrame(gameLoop);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', startGame);
+        } else {
+            startGame();
+        }
+    </script>
+</body>
+</html>
