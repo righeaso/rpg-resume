@@ -84,6 +84,23 @@
             50% { transform: translateY(-4px); }
         }
         .animate-bounce-slow { animation: bounceSlow 2s ease-in-out infinite; }
+        /* 戰鬥受擊震動與攻擊動畫 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .animate-shake { animation: shake 0.35s ease-in-out; }
+        @keyframes flashHit {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(2.5) drop-shadow(0 0 8px #fff); }
+        }
+        .animate-hit { animation: flashHit 0.25s ease-in-out; }
+        @keyframes lungeRight {
+            0%, 100% { transform: translateX(0); }
+            50% { transform: translateX(28px); }
+        }
+        .animate-lunge { animation: lungeRight 0.28s ease-in-out; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
@@ -217,30 +234,39 @@
 
     <!-- 回合制 Boss 戰鬥 Modal -->
     <div id="battleOverlay" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3">
-        <div class="w-full max-w-lg wood-panel rounded-2xl p-4 text-amber-50 relative overflow-hidden">
+        <div id="battleCard" class="w-full max-w-lg wood-panel rounded-2xl p-4 text-amber-50 relative overflow-hidden">
             <div class="flex items-center justify-between border-b border-[#8c5a37] pb-2 mb-3">
-                <h2 class="text-lg font-black text-amber-300 pixel-font">⚔️ 突發戰鬥：砍價大魔王</h2>
+                <h2 id="battleTitle" class="text-lg font-black text-amber-300 pixel-font">⚔️ 突發戰鬥：砍價大魔王</h2>
                 <button id="battleFlee" class="text-xs px-2.5 py-1 rounded bg-[#3b2013] border border-[#8c5a37] hover:bg-[#56311f]">撤退</button>
             </div>
 
             <!-- 戰場 -->
-            <div id="battleStage" class="relative h-44 rounded-xl bg-gradient-to-b from-[#2f5d34] to-[#1e3a20] border-2 border-[#241209] flex items-center justify-around px-4 mb-3 overflow-hidden">
+            <div id="battleStage" class="relative h-48 rounded-xl bg-gradient-to-b from-[#1e3a5f] via-[#2f5d34] to-[#1a331c] border-2 border-[#241209] flex items-end justify-around px-4 pb-4 mb-3 overflow-hidden shadow-inner">
+                <!-- 遠景裝飾 -->
+                <div class="absolute top-3 left-6 text-2xl opacity-70">☁️</div>
+                <div class="absolute top-5 right-10 text-xl opacity-60">☁️</div>
+                <div class="absolute bottom-0 inset-x-0 h-12 bg-[#162b17]/80 border-t border-[#3b6e3f]"></div>
+
                 <!-- 主角 -->
-                <div class="flex flex-col items-center">
-                    <div id="battlePlayerSprite" class="w-16 h-16 flex items-center justify-center text-5xl">🧑‍💼</div>
-                    <div class="w-24 bg-black/60 h-2.5 rounded-full overflow-hidden border border-amber-200 mt-1">
+                <div class="flex flex-col items-center relative z-10">
+                    <div class="relative flex items-end">
+                        <canvas id="battleCatCanvas" width="36" height="32" class="w-8 h-7 mr-1 mb-1 hidden"></canvas>
+                        <canvas id="battlePlayerCanvas" width="64" height="64" class="w-16 h-16 drop-shadow-[0_4px_4px_rgba(0,0,0,0.6)]"></canvas>
+                        <div id="battlePlayerFallback" class="w-16 h-16 flex items-center justify-center text-5xl">🧑‍💼</div>
+                    </div>
+                    <div class="w-24 bg-black/70 h-2.5 rounded-full overflow-hidden border border-amber-200 mt-1">
                         <div id="playerHpBar" class="h-full bg-emerald-400 transition-all duration-300" style="width: 100%"></div>
                     </div>
-                    <span id="playerHpText" class="text-[11px] font-bold mt-0.5">HP 100/100</span>
+                    <span id="playerHpText" class="text-[11px] font-bold mt-0.5 drop-shadow">HP 100/100</span>
                 </div>
-                <div class="text-2xl font-black text-amber-300 animate-pulse">VS</div>
-                <!-- Boss -->
-                <div class="flex flex-col items-center">
-                    <div id="battleBossSprite" class="w-20 h-20 flex items-center justify-center text-6xl animate-bounce-slow">👹</div>
-                    <div class="w-28 bg-black/60 h-2.5 rounded-full overflow-hidden border border-red-300 mt-1">
+                <div class="text-2xl font-black text-amber-300 animate-pulse mb-10 relative z-10 drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">VS</div>
+                <!-- Boss / 隨機怪獸 -->
+                <div class="flex flex-col items-center relative z-10">
+                    <div id="battleBossSprite" class="w-20 h-20 flex items-center justify-center text-6xl animate-bounce-slow drop-shadow-[0_6px_6px_rgba(0,0,0,0.65)]">👹</div>
+                    <div class="w-28 bg-black/70 h-2.5 rounded-full overflow-hidden border border-red-300 mt-1">
                         <div id="bossHpBar" class="h-full bg-red-500 transition-all duration-300" style="width: 100%"></div>
                     </div>
-                    <span id="bossHpText" class="text-[11px] font-bold mt-0.5">HP 120/120</span>
+                    <span id="bossHpText" class="text-[11px] font-bold mt-0.5 drop-shadow">HP 120/120</span>
                 </div>
             </div>
 
@@ -681,68 +707,98 @@
             } else {
                 hint.classList.add('hidden');
             }
+
+            // 地圖移動隨機遇敵判定
+            const isMoving = (dx !== 0 || dy !== 0 || (state.targetX !== null && state.targetY !== null));
+            const battleOpen = !document.getElementById('battleOverlay').classList.contains('hidden');
+            const modalOpen = !document.getElementById('modalOverlay').classList.contains('hidden');
+            if (isMoving && !closest && !battleOpen && !modalOpen) {
+                stepCounter++;
+                if (stepCounter > 160 && Math.random() < 0.012) {
+                    stepCounter = 0;
+                    state.targetX = null; state.targetY = null;
+                    const randomMob = MONSTERS[Math.floor(Math.random() * 3)]; // 前三隻為隨機小怪
+                    openBattle(randomMob);
+                }
+            }
         }
 
         function drawMap(time = 0) {
-            // 草地棋盤背景
+            ctx.clearRect(0, 0, cw, ch);
+
+            // 1. 格紋草地背景
             const tile = 32;
             for (let y = 0; y < ch; y += tile) {
                 for (let x = 0; x < cw; x += tile) {
-                    ctx.fillStyle = ((x / tile + y / tile) % 2 === 0) ? '#2f6e38' : '#285e30';
+                    ctx.fillStyle = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2 === 0) ? '#25603b' : '#215735';
                     ctx.fillRect(x, y, tile, tile);
                 }
             }
 
-            // 河流與小木橋
-            ctx.fillStyle = '#2563eb';
-            ctx.fillRect(cw * 0.63, 0, cw * 0.06, ch);
-            ctx.fillStyle = '#60a5fa';
-            ctx.fillRect(cw * 0.636, 0, cw * 0.012, ch);
+            // 2. 河流與小木橋
+            const riverX = cw * 0.64;
+            const riverW = Math.max(28, cw * 0.055);
+            ctx.fillStyle = '#1e78d2';
+            ctx.fillRect(riverX, 0, riverW, ch);
+            ctx.fillStyle = '#38a1ff';
+            ctx.fillRect(riverX + riverW * 0.2, 0, riverW * 0.2, ch);
+
+            // 木橋
+            const bridgeY = ch * 0.44;
+            const bridgeH = Math.max(36, ch * 0.11);
             ctx.fillStyle = '#7c4a2d';
-            ctx.fillRect(cw * 0.62, ch * 0.44, cw * 0.08, ch * 0.12);
-            ctx.fillStyle = '#a16207';
-            for (let bx = 0; bx < cw * 0.08; bx += 8) {
-                ctx.fillRect(cw * 0.62 + bx, ch * 0.445, 5, ch * 0.11);
+            ctx.fillRect(riverX - 8, bridgeY, riverW + 16, bridgeH);
+            ctx.strokeStyle = '#3b2013';
+            ctx.lineWidth = 2;
+            for (let bx = riverX - 4; bx < riverX + riverW + 8; bx += 8) {
+                ctx.beginPath();
+                ctx.moveTo(bx, bridgeY);
+                ctx.lineTo(bx, bridgeY + bridgeH);
+                ctx.stroke();
             }
 
-            // 道路
-            ctx.strokeStyle = '#e5cf9d';
-            ctx.lineWidth = Math.max(12, cw * 0.018);
+            // 3. 道路連線
+            ctx.strokeStyle = '#e5cf9c';
+            ctx.lineWidth = Math.max(12, cw * 0.02);
             ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cw * 0.14, ch * 0.68);
-            ctx.lineTo(cw * 0.34, ch * 0.72);
-            ctx.lineTo(cw * 0.50, ch * 0.50);
-            ctx.lineTo(cw * 0.28, ch * 0.44);
-            ctx.moveTo(cw * 0.50, ch * 0.50);
-            ctx.lineTo(cw * 0.52, ch * 0.22);
-            ctx.moveTo(cw * 0.50, ch * 0.50);
-            ctx.lineTo(cw * 0.74, ch * 0.32);
-            ctx.moveTo(cw * 0.68, ch * 0.50);
-            ctx.lineTo(cw * 0.80, ch * 0.66);
-            ctx.stroke();
-
-            // 裝飾樹木
-            const trees = [[0.06,0.18],[0.11,0.15],[0.20,0.22],[0.07,0.34],[0.22,0.82],[0.88,0.22],[0.91,0.52],[0.88,0.80]];
-            trees.forEach(([tx, ty]) => {
-                const px = cw * tx, py = ch * ty;
-                ctx.fillStyle = '#143318';
-                ctx.beginPath(); ctx.arc(px, py + 10, 14, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#1f5426';
-                ctx.beginPath(); ctx.arc(px, py, 16, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#2d7a36';
-                ctx.beginPath(); ctx.arc(px - 4, py - 4, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.lineJoin = 'round';
+            const paths = [
+                ['home', 'shrine'], ['shrine', 'tower'], ['ad', 'tower'],
+                ['tower', 'skills'], ['tower', 'boss'], ['tower', 'cave']
+            ];
+            paths.forEach(([aId, bId]) => {
+                const a = LOCATIONS.find(l => l.id === aId);
+                const b = LOCATIONS.find(l => l.id === bId);
+                if (!a || !b) return;
+                ctx.beginPath();
+                ctx.moveTo(a.x * cw, a.y * ch);
+                ctx.lineTo(b.x * cw, b.y * ch);
+                ctx.stroke();
             });
 
-            // 據點圖示
-            LOCATIONS.forEach(loc => {
-                const x = cw * loc.x;
-                const y = ch * loc.y;
-                const isVisited = state.visited.has(loc.id);
-                const bounce = (state.nearLoc && state.nearLoc.id === loc.id) ? Math.sin(time / 140) * 4 : 0;
+            // 4. 樹木裝飾
+            const trees = [
+                [0.06, 0.16], [0.10, 0.10], [0.22, 0.18], [0.06, 0.34], [0.20, 0.32],
+                [0.08, 0.84], [0.26, 0.86], [0.58, 0.82], [0.88, 0.24], [0.92, 0.78]
+            ];
+            trees.forEach(([tx, ty]) => {
+                const x = tx * cw, y = ty * ch;
+                ctx.fillStyle = '#3d2516';
+                ctx.fillRect(x - 4, y + 6, 8, 10);
+                ctx.fillStyle = '#143c22';
+                ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#1e5c35';
+                ctx.beginPath(); ctx.arc(x - 3, y - 3, 9, 0, Math.PI * 2); ctx.fill();
+            });
 
-                ctx.fillStyle = 'rgba(0,0,0,0.25)';
-                ctx.beginPath(); ctx.ellipse(x, y + 18, 22, 8, 0, 0, Math.PI * 2); ctx.fill();
+            // 5. 據點圖示與標籤
+            LOCATIONS.forEach(loc => {
+                const x = loc.x * cw, y = loc.y * ch;
+                const isVisited = state.visited.has(loc.id);
+                const bounce = (state.nearLoc && state.nearLoc.id === loc.id) ? Math.sin(time * 0.008) * 3 : 0;
+
+                ctx.fillStyle = 'rgba(0,0,0,0.32)';
+                ctx.beginPath(); ctx.ellipse(x, y + 18, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
 
                 ctx.fillStyle = '#fbf3df';
                 ctx.strokeStyle = loc.category === 'boss' ? '#b91c1c' : loc.category === 'shrine' ? '#7e22ce' : isVisited ? '#047857' : '#452414';
@@ -753,54 +809,58 @@
                 } else {
                     ctx.rect(x - 21, y - 21 + bounce, 42, 38);
                 }
-                ctx.fill(); ctx.stroke();
+                ctx.fill();
+                ctx.stroke();
 
-                ctx.font = `${Math.max(18, cw * 0.028)}px sans-serif`;
+                ctx.font = `${Math.max(18, cw * 0.024)}px sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(loc.icon, x, y - 2 + bounce);
 
-                // 標籤
                 ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+                ctx.fillStyle = 'rgba(30, 16, 8, 0.85)';
                 const tw = ctx.measureText(loc.label).width + 10;
-                ctx.fillStyle = 'rgba(44,24,16,0.88)';
                 ctx.fillRect(x - tw / 2, y + 20, tw, 17);
-                ctx.fillStyle = '#fde68a';
-                ctx.fillText(loc.label, x, y + 28.5);
+                ctx.fillStyle = '#fef3c7';
+                ctx.fillText(loc.label, x, y + 29);
             });
 
-            // 繪製小花貓「咻咻」
-            const catPx = cw * state.catX, catPy = ch * state.catY;
+            // 6. 小花貓跟寵
+            const cx = state.catX * cw, cy = state.catY * ch;
+            const catBounce = Math.sin(time * 0.01) * 2;
             if (processedSprites.cat) {
-                ctx.drawImage(processedSprites.cat, catPx - 18, catPy - 18, 36, 32);
+                const sw = 34, sh = 30;
+                ctx.drawImage(processedSprites.cat, cx - sw / 2, cy - sh + 8 + catBounce, sw, sh);
             } else {
-                ctx.font = '18px sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillText('🐱', catPx, catPy);
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(cx - 7, cy - 5 + catBounce, 14, 10);
+                ctx.fillStyle = '#ea580c';
+                ctx.fillRect(cx - 7, cy - 5 + catBounce, 6, 5);
             }
 
-            // 繪製主角
-            const px = cw * state.x, py = ch * state.y;
-            const sprite = processedSprites[state.job];
+            // 7. 主角小人物
+            const px = state.x * cw, py = state.y * ch;
             ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.beginPath(); ctx.ellipse(px, py + 16, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(px, py + 12, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
 
+            const sprite = processedSprites[state.job];
             if (sprite) {
                 ctx.save();
-                ctx.translate(px, py);
+                ctx.translate(px, py - 24);
                 ctx.scale(state.facing, 1);
-                ctx.drawImage(sprite, -26, -34, 52, 54);
+                ctx.drawImage(sprite, -22, -16, 44, 52);
                 ctx.restore();
             } else {
-                ctx.fillStyle = JOBS[state.job].color;
-                ctx.fillRect(px - 10, py - 10, 20, 22);
-                ctx.fillStyle = '#f5cfa6';
-                ctx.fillRect(px - 9, py - 24, 18, 16);
+                const j = JOBS[state.job];
                 ctx.fillStyle = '#4a3121';
-                ctx.fillRect(px - 10, py - 28, 20, 8);
-                ctx.fillStyle = '#24140d';
-                ctx.fillRect(px - 5, py - 18, 3, 3);
-                ctx.fillRect(px + 2, py - 18, 3, 3);
+                ctx.fillRect(px - 10, py - 22, 20, 12);
+                ctx.fillStyle = '#f5cfa6';
+                ctx.fillRect(px - 8, py - 14, 16, 10);
+                ctx.fillStyle = j.color;
+                ctx.fillRect(px - 9, py - 4, 18, 14);
+                ctx.fillStyle = '#241209';
+                ctx.fillRect(px - 7, py + 10, 5, 5);
+                ctx.fillRect(px + 2, py + 10, 5, 5);
             }
         }
 
@@ -927,20 +987,126 @@
         }
 
         /* =====================================================================
-           7. 回合制 Boss 戰鬥系統
+           7. 回合制 Boss 與隨機遇敵戰鬥系統
            ===================================================================== */
-        let pHp = 100, bHp = 120, pShield = false;
-        function openBattle() {
-            pHp = 100; bHp = 120; pShield = false;
+        const MONSTER_SVGS = {
+            slime: `<svg viewBox="0 0 64 64" class="w-full h-full drop-shadow-md">
+                <path d="M12 46 Q10 22 32 16 Q54 22 52 46 Q50 56 32 56 Q14 56 12 46 Z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="3"/>
+                <path d="M20 26 Q24 21 30 22" fill="none" stroke="#e0f2fe" stroke-width="3.5" stroke-linecap="round"/>
+                <circle cx="24" cy="37" r="3.5" fill="#0f172a"/>
+                <circle cx="40" cy="37" r="3.5" fill="#0f172a"/>
+                <circle cx="25" cy="36" r="1.2" fill="#fff"/>
+                <circle cx="41" cy="36" r="1.2" fill="#fff"/>
+                <path d="M27 45 Q32 49 37 45" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>`,
+            goblin: `<svg viewBox="0 0 64 64" class="w-full h-full drop-shadow-md">
+                <!-- 尖耳朵 -->
+                <path d="M18 28 L6 18 L18 20 Z" fill="#4d7c0f" stroke="#1a2e05" stroke-width="2.5" stroke-linejoin="round"/>
+                <path d="M46 28 L58 18 L46 20 Z" fill="#4d7c0f" stroke="#1a2e05" stroke-width="2.5" stroke-linejoin="round"/>
+                <!-- 身體與破布衣 -->
+                <path d="M20 42 L44 42 L47 56 L17 56 Z" fill="#78350f" stroke="#291202" stroke-width="2.5"/>
+                <path d="M20 42 L44 42 L40 48 L32 45 L24 48 Z" fill="#92400e"/>
+                <!-- 手拿木棒 -->
+                <path d="M45 46 L56 26 L60 28 L49 48 Z" fill="#854d0e" stroke="#291202" stroke-width="2"/>
+                <!-- 綠色哥布林頭 -->
+                <ellipse cx="32" cy="29" rx="15" ry="14" fill="#65a30d" stroke="#1a2e05" stroke-width="2.8"/>
+                <!-- 兇巴巴眉毛與黃眼 -->
+                <path d="M21 23 L29 27 M43 23 L35 27" stroke="#1a2e05" stroke-width="2.5" stroke-linecap="round"/>
+                <ellipse cx="25" cy="28" rx="3.2" ry="2.5" fill="#fef08a" stroke="#1a2e05" stroke-width="1.5"/>
+                <ellipse cx="39" cy="28" rx="3.2" ry="2.5" fill="#fef08a" stroke="#1a2e05" stroke-width="1.5"/>
+                <circle cx="25.5" cy="28" r="1.2" fill="#dc2626"/>
+                <circle cx="38.5" cy="28" r="1.2" fill="#dc2626"/>
+                <!-- 尖鼻子與獠牙 -->
+                <path d="M32 29 L29 33 L35 33 Z" fill="#4d7c0f" stroke="#1a2e05" stroke-width="1.5"/>
+                <path d="M25 36 Q32 41 39 36" fill="#450a0a" stroke="#1a2e05" stroke-width="2"/>
+                <path d="M27 37 L28.5 34 L30 37 M34 37 L35.5 34 L37 37" fill="#fef9c3"/>
+            </svg>`,
+            ghost: `<svg viewBox="0 0 64 64" class="w-full h-full drop-shadow-md">
+                <path d="M16 54 L16 28 Q16 10 32 10 Q48 10 48 28 L48 54 L42 48 L36 54 L32 48 L28 54 L22 48 Z" fill="#e2e8f0" stroke="#334155" stroke-width="2.8" stroke-linejoin="round"/>
+                <ellipse cx="25" cy="28" rx="3.5" ry="5" fill="#0f172a"/>
+                <ellipse cx="39" cy="28" rx="3.5" ry="5" fill="#0f172a"/>
+                <ellipse cx="32" cy="40" rx="4" ry="5.5" fill="#475569"/>
+                <circle cx="19" cy="34" r="2.5" fill="#fda4af" opacity="0.7"/>
+                <circle cx="45" cy="34" r="2.5" fill="#fda4af" opacity="0.7"/>
+            </svg>`,
+            boss: `<svg viewBox="0 0 64 64" class="w-full h-full drop-shadow-lg">
+                <!-- 惡魔角 -->
+                <path d="M18 22 L10 8 L25 17 Z" fill="#fde047" stroke="#451a03" stroke-width="2.2" stroke-linejoin="round"/>
+                <path d="M46 22 L54 8 L39 17 Z" fill="#fde047" stroke="#451a03" stroke-width="2.2" stroke-linejoin="round"/>
+                <!-- 披風與身體 -->
+                <path d="M14 56 L20 38 L44 38 L50 56 Z" fill="#450a0a" stroke="#1c0202" stroke-width="2.5"/>
+                <!-- 紅色魔王頭 -->
+                <ellipse cx="32" cy="30" rx="17" ry="15" fill="#dc2626" stroke="#450a0a" stroke-width="3"/>
+                <path d="M20 23 L29 28 M44 23 L35 28" stroke="#1c0202" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="25" cy="30" r="3.5" fill="#fef08a" stroke="#1c0202" stroke-width="1.5"/>
+                <circle cx="39" cy="30" r="3.5" fill="#fef08a" stroke="#1c0202" stroke-width="1.5"/>
+                <path d="M22 39 Q32 34 42 39 Q32 45 22 39 Z" fill="#1c0202"/>
+                <path d="M25 38 L27 42 L29 38 M35 38 L37 42 L39 38" fill="#fef9c3"/>
+            </svg>`
+        };
+
+        const MONSTERS = [
+            { id: 'slime', name: '已讀不回史萊姆', icon: '💧', maxHp: 75, atk: 12, affinity: 10, isBoss: false,
+              attackMsg: '使出了「已讀不回」，讓進度陷入膠著！',
+              winMsg: '成功破解已讀不回，順利預約到下一步提案會議！' },
+            { id: 'goblin', name: '突襲客訴哥布林', icon: '👺', maxHp: 90, atk: 15, affinity: 12, isBoss: false,
+              attackMsg: '丟出了「臨時修改需求」，現場一片混亂！',
+              winMsg: '您用冷靜的 SOP 與售後經驗完美安撫了客訴哥布林！' },
+            { id: 'ghost', name: '預算縮水幽靈', icon: '👻', maxHp: 85, atk: 14, affinity: 12, isBoss: false,
+              attackMsg: '施放了「砍半預算」，企劃案差點縮水！',
+              winMsg: '透過 GA4 數據與 ROI 分析，成功說服幽靈保留核心預算！' },
+            { id: 'boss', name: '砍價大魔王', icon: '👹', maxHp: 120, atk: 18, affinity: 25, isBoss: true,
+              attackMsg: '發動了「再便宜一點嘛」，造成心理壓力！',
+              winMsg: '恭喜您擊敗了「砍價大魔王」！蕭翔允展現了超強的業務與行銷整合實力，隨時準備加入您的團隊。' }
+        ];
+
+        let pHp = 100, bHp = 120, pShield = false, currentMonster = MONSTERS[3], stepCounter = 0;
+
+        function renderBattlePlayerSprite() {
+            const pCanvas = document.getElementById('battlePlayerCanvas');
+            const pFallback = document.getElementById('battlePlayerFallback');
+            const cCanvas = document.getElementById('battleCatCanvas');
+            const sprite = processedSprites[state.job];
+
+            if (sprite) {
+                pCanvas.classList.remove('hidden');
+                pFallback.classList.add('hidden');
+                const pctx = pCanvas.getContext('2d');
+                pctx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+                pctx.drawImage(sprite, 0, 0, pCanvas.width, pCanvas.height);
+            } else {
+                pCanvas.classList.add('hidden');
+                pFallback.classList.remove('hidden');
+            }
+
+            if (processedSprites.cat) {
+                cCanvas.classList.remove('hidden');
+                const cctx = cCanvas.getContext('2d');
+                cctx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+                cctx.drawImage(processedSprites.cat, 0, 0, cCanvas.width, cCanvas.height);
+            } else {
+                cCanvas.classList.add('hidden');
+            }
+        }
+
+        function openBattle(monster = MONSTERS[3]) {
+            currentMonster = monster;
+            pHp = 100;
+            bHp = monster.maxHp;
+            pShield = false;
+            document.getElementById('battleTitle').textContent = `⚔️ ${monster.isBoss ? 'Boss 戰' : '隨機遇敵'}：${monster.name}`;
+            document.getElementById('battleBossSprite').innerHTML = MONSTER_SVGS[monster.id] || monster.icon;
+            renderBattlePlayerSprite();
             updateBattleUI();
-            document.getElementById('battleLog').textContent = '野生的「砍價大魔王」出現了！請選擇您的職場絕招：';
+            document.getElementById('battleLog').textContent = `野生的「${monster.name}」出現了！請選擇您的職場絕招：`;
             document.getElementById('battleOverlay').classList.remove('hidden');
+            SoundFX.hit();
         }
         function updateBattleUI() {
             document.getElementById('playerHpBar').style.width = `${Math.max(0, pHp)}%`;
             document.getElementById('playerHpText').textContent = `HP ${Math.max(0, pHp)}/100`;
-            document.getElementById('bossHpBar').style.width = `${Math.max(0, (bHp / 120) * 100)}%`;
-            document.getElementById('bossHpText').textContent = `HP ${Math.max(0, bHp)}/120`;
+            document.getElementById('bossHpBar').style.width = `${Math.max(0, (bHp / currentMonster.maxHp) * 100)}%`;
+            document.getElementById('bossHpText').textContent = `HP ${Math.max(0, bHp)}/${currentMonster.maxHp}`;
         }
         function floatDmg(text, side = 'boss', color = '#fde047') {
             const stage = document.getElementById('battleStage');
@@ -953,48 +1119,67 @@
             stage.appendChild(el);
             setTimeout(() => el.remove(), 900);
         }
+        function triggerAnim(elId, cls, dur = 320) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            el.classList.remove(cls);
+            void el.offsetWidth; // trigger reflow
+            el.classList.add(cls);
+            setTimeout(() => el.classList.remove(cls), dur);
+        }
         window.useSkill = function(skill) {
             if (bHp <= 0 || pHp <= 0) return;
             const log = document.getElementById('battleLog');
+            const pTargetId = processedSprites[state.job] ? 'battlePlayerCanvas' : 'battlePlayerFallback';
+
             if (skill === 'cold') {
                 const dmg = 34; bHp -= dmg; SoundFX.hit(); floatDmg(`-${dmg}`, 'boss', '#fb923c');
+                triggerAnim(pTargetId, 'animate-lunge');
+                triggerAnim('battleBossSprite', 'animate-hit');
                 log.textContent = '您使出「陌生開發」直擊要害，造成 34 點破防傷害！';
             } else if (skill === 'coord') {
                 const heal = 26; pHp = Math.min(100, pHp + heal); bHp -= 12; SoundFX.heal(); floatDmg(`+${heal}`, 'player', '#4ade80');
-                log.textContent = '您使出「三方協調」化解衝突，回復 26 HP 並消磨魔王 12 HP！';
+                log.textContent = '您使出「三方協調」化解衝突，回復 26 HP 並消磨對方 12 HP！';
             } else if (skill === 'ga4') {
                 const dmg = 45; bHp -= dmg; SoundFX.hit(); floatDmg(`暴擊 -${dmg}!`, 'boss', '#fde047');
+                triggerAnim(pTargetId, 'animate-lunge');
+                triggerAnim('battleBossSprite', 'animate-hit');
+                triggerAnim('battleCard', 'animate-shake');
                 log.textContent = '「GA4 數據分析」看穿弱點，發出會心一擊 45 點傷害！';
             } else if (skill === 'law') {
                 pShield = true; bHp -= 18; SoundFX.heal(); floatDmg('盾牌啟動', 'player', '#60a5fa');
+                triggerAnim('battleBossSprite', 'animate-hit');
                 log.textContent = '您展開「不動產法規盾」，防禦力大幅提升並反彈 18 點傷害！';
             }
             updateBattleUI();
 
             if (bHp <= 0) {
                 SoundFX.win();
-                state.quests.boss = true;
-                state.affinity = Math.min(100, state.affinity + 25);
+                if (currentMonster.isBoss) state.quests.boss = true;
+                state.affinity = Math.min(100, state.affinity + currentMonster.affinity);
                 updateQuestUI();
                 setTimeout(() => {
                     document.getElementById('battleOverlay').classList.add('hidden');
-                    openModal('戰鬥勝利！', '掉落戰利品：面試邀請函', '<p>恭喜您擊敗了「砍價大魔王」！蕭翔允展現了超強的業務與行銷整合實力，隨時準備加入您的團隊。</p>', [
+                    openModal('戰鬥勝利！', currentMonster.isBoss ? '掉落戰利品：面試邀請函' : `擊敗「${currentMonster.name}」`, `<p>${currentMonster.winMsg}</p><p class="text-xs text-amber-800 mt-1">契合度 +${currentMonster.affinity}%</p>`, [
                         { label: '📩 查看聯絡方式', primary: true, onClick: () => { closeModal(); openContact(); } },
                         { label: '繼續探索', onClick: closeModal }
                     ]);
-                    launchConfetti();
+                    if (currentMonster.isBoss) launchConfetti();
                 }, 450);
                 return;
             }
 
             setTimeout(() => {
-                const bDmg = pShield ? 6 : 16;
+                const bDmg = pShield ? Math.max(4, Math.floor(currentMonster.atk * 0.35)) : currentMonster.atk;
                 pShield = false;
                 pHp -= bDmg;
                 floatDmg(`-${bDmg}`, 'player', '#f87171');
+                triggerAnim('battleCard', 'animate-shake');
+                triggerAnim(pTargetId, 'animate-hit');
+                log.textContent = `「${currentMonster.name}」${currentMonster.attackMsg}（受到 ${bDmg} 點傷害）`;
                 SoundFX.hit();
                 updateBattleUI();
-            }, 350);
+            }, 380);
         };
         document.getElementById('battleFlee').onclick = () => document.getElementById('battleOverlay').classList.add('hidden');
 
@@ -1060,7 +1245,7 @@
         document.getElementById('bgmBtn').onclick = () => SoundFX.toggleBGM();
         document.getElementById('sfxBtn').onclick = () => SoundFX.toggleSFX();
         document.getElementById('btnShrine').onclick = openShrine;
-        document.getElementById('btnBoss').onclick = openBattle;
+        document.getElementById('btnBoss').onclick = () => openBattle(MONSTERS[3]);
         document.getElementById('btnNpc').onclick = openNpcDialog;
         document.getElementById('btnSkills').onclick = () => interactWith(LOCATIONS.find(l => l.id === 'skills'));
         document.getElementById('btnContact').onclick = openContact;
